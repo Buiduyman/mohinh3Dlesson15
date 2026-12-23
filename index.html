@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lesson 15: Arc Length, Sector Area and Annulus (3D Interactive)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f7fb;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Subtle grid canvas backdrop */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(circle at 30% 45%, rgba(79, 70, 229, 0.08), transparent 55%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Mathematical & Fraction Typography */
+    .math-font {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      font-size: 0.85em;
+      line-height: 1.08;
+      margin: 0 2px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .frac-num {
+      border-bottom: 1.5px solid currentColor;
+      padding: 0 3px;
+    }
+
+    .frac-den {
+      padding: 0 3px;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(241, 245, 249, 0.7);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.55);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.8);
+    }
+
+    /* Audio Soundwave Indicator */
+    @keyframes wavePulse {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1.25); }
+    }
+    .wave-bar {
+      display: inline-block;
+      width: 3px;
+      height: 12px;
+      background-color: currentColor;
+      border-radius: 2px;
+      animation: wavePulse 0.65s infinite ease-in-out;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+
+    /* Projected 3D Node Badges */
+    .node-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      z-index: 6;
+    }
+    .node-badge:hover {
+      transform: translate(-50%, -56%) scale(1.06);
+    }
+
+    /* 3D Flashcard Flip Mechanics */
+    .flashcard-scene {
+      perspective: 1100px;
+    }
+    .flashcard-card {
+      position: relative;
+      width: 100%;
+      min-height: 255px;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-style: preserve-3d;
+    }
+    .flashcard-card.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .flashcard-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .flashcard-back {
+      transform: rotateY(180deg);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Scene Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Projected 3D Node Badges Layer -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top Navigation & Language / Speech Controls -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl px-3.5 py-2.5">
+    <!-- Brand & Lesson Title -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 via-indigo-600 to-emerald-600 text-white flex items-center justify-center font-extrabold text-xs shadow-md shrink-0 math-font">
+        l &amp; S
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+            Math 9 • 3D Interactive
+          </span>
+          <span id="speaking-badge" class="hidden items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="ml-1" id="speaking-text">Speaking...</span>
+          </span>
+        </div>
+        <h1 id="header-title" class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight mt-0.5">
+          Lesson 15: Arc Length, Sector Area and Annulus
+        </h1>
+      </div>
+    </div>
+
+    <!-- Language Mode, Speech & View Controls -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <!-- Language Switcher -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="Language Mode">
+        <button type="button" data-action="set-lang" data-lang="en" id="btn-lang-en" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900">
+          🇬🇧 English
+        </button>
+        <button type="button" data-action="set-lang" data-lang="bi" id="btn-lang-bi" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-indigo-600 text-white shadow-sm">
+          🌐 Song ngữ (EN-VI)
+        </button>
+        <button type="button" data-action="set-lang" data-lang="vi" id="btn-lang-vi" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900">
+          🇻🇳 Tiếng Việt
+        </button>
+      </div>
+
+      <!-- Speech Rate Button -->
+      <button type="button" data-action="toggle-rate" id="btn-rate" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition" title="Toggle reading speed / Đổi tốc độ đọc">
+        <span>🔊</span>
+        <span id="rate-label">1.0x</span>
+      </button>
+
+      <!-- Auto-Read Toggle -->
+      <button type="button" data-action="toggle-autoread" id="btn-autoread" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 text-xs font-bold shadow-xs transition" title="Auto-read when clicking cards / Tự động đọc khi chọn">
+        <span>🎙️</span>
+        <span id="autoread-label">Auto: ON</span>
+      </button>
+
+      <!-- Reset 3D Camera -->
+      <button type="button" data-action="reset-camera" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition" title="Reset 3D View / Đặt lại góc nhìn">
+        <span>🎯</span>
+        <span class="hidden sm:inline" id="btn-reset-label">Reset View</span>
+      </button>
+
+      <!-- Drawer Toggle -->
+      <button type="button" data-action="toggle-drawer" id="btn-toggle-drawer" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+        <span id="drawer-toggle-icon">📖</span>
+        <span id="drawer-toggle-label">Hide Panel</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Bottom-Left 3D Island Navigation Bar -->
+  <nav id="bottom-nav" class="fixed bottom-3 left-3 z-20 flex flex-col gap-1.5 max-w-[calc(100vw-1.5rem)] lg:max-w-[54vw]">
+    <div class="flex flex-wrap items-center gap-1.5 bg-white/92 backdrop-blur-md p-1.5 rounded-2xl border border-slate-200/90 shadow-lg">
+      <button type="button" data-action="focus-node" data-node="core" id="nav-core" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-indigo-600 text-white shadow-sm transition">
+        <span>🌐</span> <span data-en="Overview" data-vi="Tổng quan">Overview</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="arclen" id="nav-arclen" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition">
+        <span>🟠</span> <span data-en="1. Arc Length (l)" data-vi="1. Độ dài cung (l)">1. Arc Length (l)</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="sector" id="nav-sector" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition">
+        <span>🔵</span> <span data-en="2. Circular Sector" data-vi="2. Hình quạt tròn">2. Circular Sector</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="annulus" id="nav-annulus" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+        <span>🟢</span> <span data-en="3. Annulus" data-vi="3. Hình vành khuyên">3. Annulus</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="vocab" id="nav-vocab" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition">
+        <span>🟣</span> <span data-en="4. Vocab Cards (8)" data-vi="4. Thẻ Từ Vựng (8)">4. Vocab Cards (8)</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="lab" id="nav-lab" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
+        <span>⭕</span> <span data-en="5. 3D Sector & Ring Lab" data-vi="5. Phòng TN Quạt & Khuyên">5. 3D Sector &amp; Ring Lab</span>
+      </button>
+    </div>
+    <div id="hint-bar" class="hidden sm:flex items-center gap-2 text-[11px] font-medium text-slate-600 bg-white/85 backdrop-blur-sm px-3 py-1 rounded-xl border border-slate-200/80 w-fit shadow-xs">
+      🖱️ Drag to rotate 360° • Scroll to zoom • Click any 3D island, flashcard, or speaker 🔊 to listen
+    </div>
+  </nav>
+
+  <!-- Right Side Interactive Learning & Flashcard Drawer -->
+  <aside id="study-drawer" class="fixed top-20 bottom-3 right-3 z-20 w-[calc(100vw-1.5rem)] sm:w-[445px] lg:w-[500px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl rounded-3xl flex flex-col overflow-hidden transition-transform duration-300 ease-out">
+    <!-- Drawer Header -->
+    <div id="drawer-header" class="px-5 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between gap-3 shrink-0">
+      <div>
+        <span id="drawer-badge" class="text-[11px] font-extrabold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+          3D Mind Map Hub
+        </span>
+        <h2 id="drawer-title" class="text-base sm:text-lg font-extrabold mt-1 leading-snug">
+          Lesson 15: Arc Length, Sector Area and Annulus
+        </h2>
+        <p id="drawer-subtitle" class="text-xs text-white/90 font-medium">
+          Bài 15: Độ dài cung tròn. Diện tích hình quạt và vành khuyên
+        </p>
+      </div>
+      <button type="button" data-action="read-section" class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 active:scale-95 text-white px-3 py-2 rounded-xl text-xs font-bold backdrop-blur-sm transition shadow-sm shrink-0" title="Read entire section aloud">
+        <span>🔊</span>
+        <span id="read-all-label">Read All</span>
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div id="drawer-content" class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 space-y-4">
+      <!-- Content dynamically rendered by JS -->
+    </div>
+  </aside>
+
+  <!-- Toast Notification Box (No alert() used) -->
+  <div id="toast-box" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-slate-700">
+    Notification
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LESSON 15 CURRICULUM DATA (ALIGNED WITH ALL 3 BILINGUAL LESSON 15 IMAGES)
+      // =========================================================================
+      const LESSON_DATA = {
+        core: {
+          id: 'core',
+          headerGradient: 'from-indigo-600 via-purple-600 to-pink-600',
+          badgeEn: '3D Mind Map Hub',
+          badgeVi: 'Trung tâm Sơ đồ Tư duy 3D',
+          titleEn: 'Lesson 15: Arc Length, Sector Area and Annulus',
+          titleVi: 'Bài 15: Độ dài cung tròn. Diện tích hình quạt và vành khuyên',
+          cards: [
+            {
+              id: 'core-intro',
+              tagEn: '3D Interactive Guide',
+              tagVi: 'Hướng dẫn học cùng mô hình 3D',
+              enHtml: 'Explore the <strong>4 orbiting 3D knowledge islands</strong> and the live <strong>3D Sector &amp; Annulus Model</strong> on the floor showing <span class="font-bold text-rose-600">Arc Length l</span>, <span class="font-bold text-sky-600">Circular Sector Area S<sub>q</sub></span>, and <span class="font-bold text-emerald-600">Annulus Area S<sub>v</sub></span>. Click any island, flashcard, or speaker <span class="font-bold">🔊</span> to listen.',
+              viHtml: 'Khám phá <strong>4 hòn đảo kiến thức 3D xoay quanh</strong> cùng mô hình <strong>Hình quạt tròn &amp; Hình vành khuyên 3D</strong> ở giữa sàn hiển thị trực quan <span class="font-bold text-rose-600">Độ dài cung l</span>, <span class="font-bold text-sky-600">Diện tích hình quạt S<sub>q</sub></span> và <span class="font-bold text-emerald-600">Diện tích hình vành khuyên S<sub>v</sub></span>. Nhấn vào đảo 3D, thẻ từ vựng hoặc loa <span class="font-bold">🔊</span> để nghe phát âm.',
+              speakEn: 'Welcome to Lesson 15: Arc Length, Sector Area and Annulus. Click any of the four orbiting 3D islands, floating vocabulary flashcards, or test the 3D sector and annulus simulator on the floor.',
+              speakVi: 'Chào mừng các em đến với Bài 15: Độ dài cung tròn, diện tích hình quạt và vành khuyên. Hãy nhấn vào 4 hòn đảo kiến thức 3D, các thẻ từ vựng nổi hoặc sử dụng mô hình 3D tương tác ở giữa sàn.'
+            },
+            {
+              id: 'core-pillars',
+              tagEn: 'Lesson 15 Summary (3 Main Branches + 8 Vocab Terms)',
+              tagVi: 'Tóm tắt 3 nhánh kiến thức & 8 Từ vựng',
+              enHtml: `
+                <ul class="space-y-2 text-sm">
+                  <li>🟠 <strong>Arc Length (<em>Độ dài cung tròn</em>):</strong> <span class="math-font font-bold text-orange-700">l = <span class="frac"><span class="frac-num">n</span><span class="frac-den">180</span></span>&pi;R</span> (for an <span class="math-font">n&deg;</span> arc on a circle of radius <span class="math-font">R</span>).</li>
+                  <li>🔵 <strong>Circular Sector (<em>Hình quạt tròn</em>):</strong> <span class="math-font font-bold text-sky-700">S = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span>&pi;R<sup>2</sup> = <span class="frac"><span class="frac-num">lR</span><span class="frac-den">2</span></span></span>.</li>
+                  <li>🟢 <strong>Annulus (<em>Hình vành khuyên</em>):</strong> Region between two concentric circles (<span class="math-font">R &gt; r</span>) with area <span class="math-font font-bold text-emerald-700">S = &pi;(R<sup>2</sup> - r<sup>2</sup>)</span>.</li>
+                  <li>🟣 <strong>Math Vocabulary:</strong> 8 essential English circle &amp; sector terms with IPA &amp; pronunciation.</li>
+                </ul>`,
+              viHtml: `
+                <ul class="space-y-2 text-sm">
+                  <li>🟠 <strong>Độ dài cung tròn (<em>Arc Length</em>):</strong> <span class="math-font font-bold text-orange-700">l = <span class="frac"><span class="frac-num">n</span><span class="frac-den">180</span></span>&pi;R</span> (với cung <span class="math-font">n&deg;</span> của đường tròn bán kính <span class="math-font">R</span>).</li>
+                  <li>🔵 <strong>Hình quạt tròn (<em>Circular Sector</em>):</strong> <span class="math-font font-bold text-sky-700">S<sub>q</sub> = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span>&pi;R<sup>2</sup> = <span class="frac"><span class="frac-num">lR</span><span class="frac-den">2</span></span></span>.</li>
+                  <li>🟢 <strong>Hình vành khuyên (<em>Annulus</em>):</strong> Phần nằm giữa hai đường tròn đồng tâm (<span class="math-font">R &gt; r</span>) có diện tích <span class="math-font font-bold text-emerald-700">S<sub>v</sub> = &pi;(R<sup>2</sup> - r<sup>2</sup>)</span>.</li>
+                  <li>🟣 <strong>Từ vựng Toán tiếng Anh:</strong> 8 thuật ngữ cốt lõi kèm phiên âm IPA &amp; phát âm.</li>
+                </ul>`,
+              speakEn: 'Lesson 15 covers four main parts: Arc length formula l equals n over 180 times pi R; circular sector area S equals n over 360 times pi R squared, or l times R over 2; annulus area S equals pi times R squared minus r squared; and eight essential math vocabulary terms.',
+              speakVi: 'Bài 15 gồm bốn phần chính: Công thức tính độ dài cung tròn l bằng n phần 180 pi R; diện tích hình quạt tròn S bằng n phần 360 pi R bình hoặc l nhân R chia 2; diện tích hình vành khuyên S bằng pi nhân R lớn bình trừ r nhỏ bình; và tám từ vựng toán tiếng Anh.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        arclen: {
+          id: 'arclen',
+          headerGradient: 'from-orange-500 to-amber-600',
+          badgeEn: 'Island 1 • Orange Node',
+          badgeVi: 'Đảo 1 • Khối Cam',
+          titleEn: 'Arc Length (Độ dài cung tròn)',
+          titleVi: 'Độ dài cung tròn (Arc Length)',
+          cards: [
+            {
+              id: 'al-formula',
+              tagEn: 'Formula — Length of an n° Arc',
+              tagVi: 'Công thức tính độ dài cung n°',
+              enHtml: 'On a circle of radius <span class="math-font font-bold">R</span>, the length <span class="math-font font-bold text-orange-700">l</span> of an <span class="math-font font-bold">n&deg;</span> arc is:<div class="my-2 text-center text-lg sm:text-xl font-extrabold text-orange-700 bg-orange-50 py-2.5 rounded-xl border border-orange-200 math-font">l = <span class="frac"><span class="frac-num">n</span><span class="frac-den">180</span></span> &pi;R &nbsp;(= <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span> &middot; 2&pi;R)</div>',
+              viHtml: 'Trên đường tròn bán kính <span class="math-font font-bold">R</span>, độ dài <span class="math-font font-bold text-orange-700">l</span> của một cung <span class="math-font font-bold">n&deg;</span> được tính theo công thức:<div class="my-2 text-center text-lg sm:text-xl font-extrabold text-orange-700 bg-orange-50 py-2.5 rounded-xl border border-orange-200 math-font">l = <span class="frac"><span class="frac-num">n</span><span class="frac-den">180</span></span> &pi;R &nbsp;(= <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span> &middot; 2&pi;R)</div>',
+              speakEn: 'Arc length formula: l equals n over 180 times pi R, or n over 360 times 2 pi R.',
+              speakVi: 'Công thức độ dài cung tròn: l bằng n phần 180 nhân pi R, hoặc n phần 360 nhân 2 pi R.'
+            },
+            {
+              id: 'al-explain',
+              tagEn: 'Explanation & Circumference Link',
+              tagVi: 'Giải thích kí hiệu & Liên hệ chu vi đường tròn',
+              enHtml: '• <span class="math-font font-bold text-orange-700">l</span> is the length of an <span class="math-font font-bold">n&deg;</span> arc.<br>• <span class="math-font font-bold text-indigo-700">R</span> is the radius of the circle.<br>• <span class="math-font font-bold text-slate-700">n</span> is the degree measure of the central angle (<span class="math-font">0 &lt; n &le; 360</span>).<br>• When <span class="math-font">n = 360&deg;</span>, the arc is the entire circle, giving the <strong>circumference</strong> <span class="math-font font-bold text-emerald-700">C = 2&pi;R = &pi;d</span>.',
+              viHtml: '• <span class="math-font font-bold text-orange-700">l</span> là độ dài cung <span class="math-font font-bold">n&deg;</span>.<br>• <span class="math-font font-bold text-indigo-700">R</span> là bán kính của đường tròn.<br>• <span class="math-font font-bold text-slate-700">n</span> là số đo độ của góc ở tâm chắn cung (<span class="math-font">0 &lt; n &le; 360</span>).<br>• Khi <span class="math-font">n = 360&deg;</span>, ta được <strong>chu vi đường tròn</strong> <span class="math-font font-bold text-emerald-700">C = 2&pi;R = &pi;d</span>.',
+              speakEn: 'Explanation: l is the length of an n-degree arc, and R is the radius of the circle. When n equals 360 degrees, we get the full circumference C equals 2 pi R.',
+              speakVi: 'Giải thích: l là độ dài cung n độ, R là bán kính của đường tròn. Khi n bằng 360 độ, ta được chu vi của cả đường tròn C bằng 2 pi R.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        sector: {
+          id: 'sector',
+          headerGradient: 'from-sky-500 to-blue-600',
+          badgeEn: 'Island 2 • Blue Node',
+          badgeVi: 'Đảo 2 • Khối Xanh Dương',
+          titleEn: 'Circular Sector & Area Formula',
+          titleVi: 'Hình quạt tròn & Công thức Diện tích',
+          cards: [
+            {
+              id: 'sec-def',
+              tagEn: 'Definition — Circular Sector',
+              tagVi: 'Định nghĩa Hình quạt tròn',
+              enHtml: 'A <strong>circular sector</strong> (<em>hình quạt tròn</em>) is a region bounded by an <strong>arc of a circle</strong> and <strong>two radii</strong> connecting the endpoints of the arc to the center <span class="math-font font-bold">O</span>.',
+              viHtml: '<strong>Hình quạt tròn</strong> (<em>circular sector</em>) là phần hình tròn giới hạn bởi <strong>một cung tròn</strong> và <strong>hai bán kính</strong> đi qua hai đầu mút của cung đó.',
+              speakEn: 'Definition: A circular sector is a region bounded by an arc of a circle and two radii connecting the endpoints of the arc to the center.',
+              speakVi: 'Định nghĩa: Hình quạt tròn là phần hình tròn giới hạn bởi một cung tròn và hai bán kính đi qua hai đầu mút của cung đó.'
+            },
+            {
+              id: 'sec-area',
+              tagEn: 'Area Formula of a Circular Sector',
+              tagVi: 'Công thức diện tích hình quạt tròn',
+              enHtml: '<div class="my-1.5 text-center text-base sm:text-lg font-extrabold text-sky-800 bg-sky-50 py-2.5 px-3 rounded-xl border border-sky-200 math-font">S = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span> &pi;R<sup>2</sup> = <span class="frac"><span class="frac-num">lR</span><span class="frac-den">2</span></span></div>• <span class="math-font font-bold">S</span> (or <span class="math-font">S<sub>q</sub></span>) is the area of the circular sector.<br>• <span class="math-font font-bold">n</span> is the measure of the central angle (in degrees).<br>• <span class="math-font font-bold">R</span> is the radius of the circle.<br>• <span class="math-font font-bold">l</span> is the corresponding arc length.',
+              viHtml: '<div class="my-1.5 text-center text-base sm:text-lg font-extrabold text-sky-800 bg-sky-50 py-2.5 px-3 rounded-xl border border-sky-200 math-font">S<sub>q</sub> = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span> &pi;R<sup>2</sup> = <span class="frac"><span class="frac-num">lR</span><span class="frac-den">2</span></span></div>• <span class="math-font font-bold">S<sub>q</sub></span> là diện tích hình quạt tròn.<br>• <span class="math-font font-bold">n</span> là số đo góc ở tâm (đơn vị độ).<br>• <span class="math-font font-bold">R</span> là bán kính của đường tròn.<br>• <span class="math-font font-bold">l</span> là độ dài cung tương ứng.',
+              speakEn: 'Sector Area Formula: S equals n over 360 times pi R squared, which also equals l times R divided by 2, where n is the central angle in degrees, R is the radius, and l is the corresponding arc length.',
+              speakVi: 'Công thức diện tích hình quạt tròn: S quạt bằng n phần 360 nhân pi R bình, cũng bằng l nhân R chia 2, trong đó n là số đo góc ở tâm, R là bán kính và l là độ dài cung tương ứng.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        annulus: {
+          id: 'annulus',
+          headerGradient: 'from-emerald-500 to-green-600',
+          badgeEn: 'Island 3 • Green Node',
+          badgeVi: 'Đảo 3 • Khối Xanh Lá',
+          titleEn: 'Annulus & Area Formula',
+          titleVi: 'Hình vành khuyên & Công thức Diện tích',
+          cards: [
+            {
+              id: 'ann-def',
+              tagEn: 'Definition — Annulus (Vành khuyên / Vành khăn)',
+              tagVi: 'Định nghĩa Hình vành khuyên',
+              enHtml: 'An <strong>annulus</strong> (<em>hình vành khuyên</em>) is the ring-shaped region bounded by <strong>two concentric circles</strong> with different radii (<span class="math-font font-bold text-emerald-700">R &gt; r</span>).',
+              viHtml: '<strong>Hình vành khuyên</strong> (hay <em>vành khăn</em>) là phần nằm giữa <strong>hai đường tròn đồng tâm</strong> có bán kính khác nhau (<span class="math-font font-bold text-emerald-700">R &gt; r</span>).',
+              speakEn: 'Definition: An annulus is the region bounded by two concentric circles with different radii, R greater than r.',
+              speakVi: 'Định nghĩa: Hình vành khuyên là phần nằm giữa hai đường tròn đồng tâm có bán kính khác nhau, R lớn hơn r.'
+            },
+            {
+              id: 'ann-area',
+              tagEn: 'Area Formula of an Annulus',
+              tagVi: 'Công thức diện tích hình vành khuyên',
+              enHtml: '<div class="my-1.5 text-center text-base sm:text-lg font-extrabold text-emerald-800 bg-emerald-50 py-2.5 px-3 rounded-xl border border-emerald-200 math-font">S = &pi;(R<sup>2</sup> - r<sup>2</sup>) &nbsp;<span class="text-xs font-sans font-bold text-slate-600">(with R &gt; r)</span></div>• <span class="math-font font-bold">S</span> (or <span class="math-font">S<sub>v</sub></span>) is the area of the annulus.<br>• <span class="math-font font-bold text-indigo-700">R</span> is the radius of the <strong>outer circle</strong>.<br>• <span class="math-font font-bold text-rose-600">r</span> is the radius of the <strong>inner circle</strong>.',
+              viHtml: '<div class="my-1.5 text-center text-base sm:text-lg font-extrabold text-emerald-800 bg-emerald-50 py-2.5 px-3 rounded-xl border border-emerald-200 math-font">S<sub>v</sub> = &pi;(R<sup>2</sup> - r<sup>2</sup>) &nbsp;<span class="text-xs font-sans font-bold text-slate-600">(với R &gt; r)</span></div>• <span class="math-font font-bold">S<sub>v</sub></span> là diện tích hình vành khuyên.<br>• <span class="math-font font-bold text-indigo-700">R</span> là bán kính <strong>đường tròn lớn</strong> (ngoài).<br>• <span class="math-font font-bold text-rose-600">r</span> là bán kính <strong>đường tròn nhỏ</strong> (trong).',
+              speakEn: 'Annulus Area Formula: S equals pi times the quantity R squared minus r squared, with R greater than r, where R is the radius of the outer circle and r is the radius of the inner circle.',
+              speakVi: 'Công thức diện tích hình vành khuyên: S vành khuyên bằng pi nhân mở ngoặc R lớn bình phương trừ r nhỏ bình phương, với R lớn hơn r, trong đó R là bán kính đường tròn lớn và r là bán kính đường tròn nhỏ.'
+            }
+          ],
+          showLab: false,
+          showQuiz: true
+        },
+
+        vocab: {
+          id: 'vocab',
+          headerGradient: 'from-purple-600 to-fuchsia-600',
+          badgeEn: 'Island 4 • Purple Node',
+          badgeVi: 'Đảo 4 • Khối Tím',
+          titleEn: 'Math Vocabulary IPA Flashcards (8 Terms)',
+          titleVi: 'Bộ 8 Thẻ Từ Vựng Toán Tiếng Anh (IPA + Đọc)',
+          cards: [],
+          vocabList: [
+            {
+              num: 1,
+              en: 'arc length',
+              ipa: '/ɑːk leŋkθ/',
+              vi: 'độ dài cung tròn',
+              formulaHtml: 'l = <span class="frac"><span class="frac-num">n</span><span class="frac-den">180</span></span>&pi;R = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span> &middot; 2&pi;R',
+              exEn: 'Find the arc length of a 60-degree arc on a circle of radius 6 cm.',
+              exVi: 'Tìm độ dài cung tròn 60 độ trên đường tròn có bán kính 6 cm.',
+              gradient: 'from-rose-500 to-pink-600',
+              badgeBg: 'bg-rose-500'
+            },
+            {
+              num: 2,
+              en: 'circumference',
+              ipa: '/səˈkʌm.fər.əns/',
+              vi: 'chu vi đường tròn',
+              formulaHtml: 'C = 2&pi;R = &pi;d',
+              exEn: 'The circumference is the total distance around a circle.',
+              exVi: 'Chu vi đường tròn là tổng độ dài đường bao quanh đường tròn đó.',
+              gradient: 'from-emerald-500 to-teal-600',
+              badgeBg: 'bg-emerald-500'
+            },
+            {
+              num: 3,
+              en: 'sector',
+              ipa: '/ˈsek.tər/',
+              vi: 'hình quạt tròn',
+              formulaHtml: 'Bounded by an arc and two radii OA, OB',
+              exEn: 'A pizza slice has the shape of a circular sector.',
+              exVi: 'Một miếng bánh pizza có hình dạng của một hình quạt tròn.',
+              gradient: 'from-sky-500 to-blue-600',
+              badgeBg: 'bg-sky-500'
+            },
+            {
+              num: 4,
+              en: 'sector area',
+              ipa: '/ˈsek.tər ˈeə.ri.ə/',
+              vi: 'diện tích hình quạt tròn',
+              formulaHtml: 'S = <span class="frac"><span class="frac-num">n</span><span class="frac-den">360</span></span>&pi;R<sup>2</sup> = <span class="frac"><span class="frac-num">lR</span><span class="frac-den">2</span></span>',
+              exEn: 'We can calculate sector area using either central angle n or arc length l.',
+              exVi: 'Ta có thể tính diện tích hình quạt tròn bằng góc ở tâm n hoặc độ dài cung l.',
+              gradient: 'from-amber-500 to-orange-600',
+              badgeBg: 'bg-amber-500'
+            },
+            {
+              num: 5,
+              en: 'annulus',
+              ipa: '/ˈæn.jʊ.ləs/',
+              vi: 'hình vành khuyên (vành khăn)',
+              formulaHtml: 'S = &pi;(R<sup>2</sup> - r<sup>2</sup>) &nbsp;(with R &gt; r)',
+              exEn: 'A flat washer or ring has the geometric shape of an annulus.',
+              exVi: 'Một chiếc vòng đệm phẳng có dạng hình học của hình vành khuyên.',
+              gradient: 'from-teal-500 to-cyan-600',
+              badgeBg: 'bg-teal-500'
+            },
+            {
+              num: 6,
+              en: 'concentric circles',
+              ipa: '/kənˈsen.trɪk ˈsɜː.kəlz/',
+              vi: 'hai đường tròn đồng tâm',
+              formulaHtml: 'Circles (O; R) and (O; r) sharing center O',
+              exEn: 'Concentric circles share the exact same center O.',
+              exVi: 'Hai đường tròn đồng tâm có chung một tâm O duy nhất.',
+              gradient: 'from-purple-500 to-indigo-600',
+              badgeBg: 'bg-purple-500'
+            },
+            {
+              num: 7,
+              en: 'central angle',
+              ipa: '/ˈsen.trəl ˈæŋ.ɡəl/',
+              vi: 'góc ở tâm',
+              formulaHtml: '&ang;AOB = n&deg; &nbsp;(vertex at center O)',
+              exEn: 'A 90-degree central angle creates a quarter-circle sector.',
+              exVi: 'Góc ở tâm 90 độ tạo thành một hình quạt bằng một phần tư hình tròn.',
+              gradient: 'from-lime-600 to-green-600',
+              badgeBg: 'bg-lime-600'
+            },
+            {
+              num: 8,
+              en: 'slant height',
+              ipa: '/slɑːnt haɪt/',
+              vi: 'đường sinh (hình nón)',
+              formulaHtml: 'Cone lateral surface unfolds into a sector of radius l',
+              exEn: 'Unfolding a cone forms a sector whose radius equals the slant height.',
+              exVi: 'Khi trải phẳng mặt xung quanh hình nón ta được một hình quạt có bán kính bằng đường sinh.',
+              gradient: 'from-blue-600 to-indigo-700',
+              badgeBg: 'bg-blue-500'
+            }
+          ],
+          showLab: false,
+          showQuiz: true
+        },
+
+        lab: {
+          id: 'lab',
+          headerGradient: 'from-amber-500 via-orange-500 to-rose-500',
+          badgeEn: 'Interactive 3D Sector & Annulus Lab',
+          badgeVi: 'Phòng Thí Nghiệm 3D Hình Quạt & Vành Khuyên',
+          titleEn: '3D Circular Sector & Annulus Simulator',
+          titleVi: 'Mô phỏng Trực quan Hình quạt tròn & Hình vành khuyên 3D',
+          cards: [
+            {
+              id: 'lab-guide',
+              tagEn: 'Live 3D Sync',
+              tagVi: 'Đồng bộ mô hình 3D trực tiếp',
+              enHtml: 'Switch between <strong>Circular Sector Mode</strong> (<span class="math-font font-bold text-orange-700">l = n&pi;R/180</span>, <span class="math-font font-bold text-sky-700">S = n&pi;R<sup>2</sup>/360</span>) and <strong>Annulus Mode</strong> (<span class="math-font font-bold text-emerald-700">S = &pi;(R<sup>2</sup> - r<sup>2</sup>)</span>) below to watch the <strong>3D Model</strong> on the floor update in real time!',
+              viHtml: 'Chuyển đổi giữa <strong>Chế độ Hình quạt tròn</strong> (<span class="math-font font-bold text-orange-700">l = n&pi;R/180</span>, <span class="math-font font-bold text-sky-700">S<sub>q</sub> = n&pi;R<sup>2</sup>/360</span>) và <strong>Chế độ Hình vành khuyên</strong> (<span class="math-font font-bold text-emerald-700">S<sub>v</sub> = &pi;(R<sup>2</sup> - r<sup>2</sup>)</span>) bên dưới để quan sát <strong>Mô hình 3D</strong> ở giữa sàn biến đổi trực tiếp!',
+              speakEn: 'Switch between Circular Sector Mode and Annulus Mode, and drag the sliders to observe the 3D geometry model and live formulas update in real time.',
+              speakVi: 'Chuyển đổi giữa Chế độ Hình quạt tròn và Chế độ Hình vành khuyên, kéo các thanh trượt để quan sát mô hình 3D và công thức cập nhật theo thời gian thực.'
+            }
+          ],
+          showLab: true,
+          showQuiz: true
+        }
+      };
+
+      const QUIZ_QUESTIONS = [
+        {
+          qEn: '1. Find the arc length l of a 60° arc on a circle with radius R = 6 cm:',
+          qVi: '1. Tính độ dài cung tròn l có số đo 60° của đường tròn bán kính R = 6 cm:',
+          options: [
+            { en: '2π cm', vi: '2π cm', correct: true },
+            { en: '6π cm', vi: '6π cm', correct: false },
+            { en: 'π cm', vi: 'π cm', correct: false }
+          ],
+          expEn: 'Correct! l = (60 / 180) × π × 6 = (1/3) × 6π = 2π cm.',
+          expVi: 'Chính xác! l = (60 / 180) × π × 6 = (1/3) × 6π = 2π cm.'
+        },
+        {
+          qEn: '2. A circular sector has radius R = 4 cm and arc length l = 5 cm. What is its area S?',
+          qVi: '2. Một hình quạt tròn có bán kính R = 4 cm và độ dài cung l = 5 cm. Diện tích S bằng:',
+          options: [
+            { en: '20 cm²', vi: '20 cm²', correct: false },
+            { en: '10 cm²', vi: '10 cm²', correct: true },
+            { en: '9 cm²', vi: '9 cm²', correct: false }
+          ],
+          expEn: 'Great! Using S = (l · R) / 2 = (5 × 4) / 2 = 10 cm².',
+          expVi: 'Tuyệt vời! Áp dụng S = (l · R) / 2 = (5 × 4) / 2 = 10 cm².'
+        },
+        {
+          qEn: '3. Find the area of an annulus bounded by two concentric circles of radii R = 5 cm and r = 3 cm:',
+          qVi: '3. Tính diện tích hình vành khuyên giới hạn bởi hai đường tròn đồng tâm R = 5 cm và r = 3 cm:',
+          options: [
+            { en: '2π cm²', vi: '2π cm²', correct: false },
+            { en: '4π cm²', vi: '4π cm²', correct: false },
+            { en: '16π cm²', vi: '16π cm²', correct: true }
+          ],
+          expEn: 'Spot on! S = π(R² - r²) = π(5² - 3²) = π(25 - 9) = 16π cm².',
+          expVi: 'Chính xác! S = π(R² - r²) = π(5² - 3²) = π(25 - 9) = 16π cm².'
+        }
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE & SAFE TEXT-TO-SPEECH ENGINE
+      // =========================================================================
+      const state = {
+        langMode: 'bi',        // 'en' | 'bi' | 'vi'
+        activeNodeId: 'core',  // 'core' | 'arclen' | 'sector' | 'annulus' | 'vocab' | 'lab'
+        speechRate: 1.0,
+        autoRead: true,
+        drawerOpen: true,
+        labMode: 'sector',     // 'sector' | 'annulus'
+        outerR: 4.5,           // Outer radius R in cm (2.0 to 6.0)
+        innerR: 2.5,           // Inner radius r in cm (0.5 to 5.0, always < outerR)
+        angleNDeg: 120,        // Central angle n° (30 to 330)
+        revealedCards: {},
+        vocabViewMode: 'deck', // 'deck' | 'grid'
+        currentVocabIdx: 0,
+        isDeckFlipped: false,
+        flippedGridCards: {},
+        quizAnswers: {}
+      };
+
+      let cachedVoices = [];
+      function loadVoices() {
+        if ('speechSynthesis' in window) {
+          cachedVoices = window.speechSynthesis.getVoices();
+        }
+      }
+      if ('speechSynthesis' in window) {
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        if (!box) return;
+        box.textContent = msg;
+        box.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          box.classList.add('opacity-0');
+        }, 2500);
+      }
+
+      function speakText(text, langCode) {
+        if (!('speechSynthesis' in window)) {
+          showToast('Trình duyệt của bạn không hỗ trợ đọc giọng nói.');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = langCode || 'en-US';
+          utter.rate = state.speechRate;
+          utter.pitch = 1.0;
+
+          if (cachedVoices.length === 0) {
+            cachedVoices = window.speechSynthesis.getVoices();
+          }
+          if (cachedVoices.length > 0) {
+            const prefix = (langCode || 'en').slice(0, 2).toLowerCase();
+            const matched =
+              cachedVoices.find(v => v.lang.toLowerCase() === (langCode || '').toLowerCase()) ||
+              cachedVoices.find(v => v.lang.toLowerCase().startsWith(prefix));
+            if (matched) utter.voice = matched;
+          }
+
+          const badge = document.getElementById('speaking-badge');
+          utter.onstart = () => {
+            if (badge) {
+              badge.classList.remove('hidden');
+              badge.classList.add('flex');
+            }
+          };
+          utter.onend = () => {
+            if (badge) {
+              badge.classList.add('hidden');
+              badge.classList.remove('flex');
+            }
+          };
+          utter.onerror = () => {
+            if (badge) {
+              badge.classList.add('hidden');
+              badge.classList.remove('flex');
+            }
+          };
+
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          showToast('Không thể phát âm thanh trên trình duyệt này.');
+        }
+      }
+
+      function speakCardById(cardId) {
+        const sec = LESSON_DATA[state.activeNodeId];
+        if (!sec || !sec.cards) return;
+        const card = sec.cards.find(c => c.id === cardId);
+        if (!card) return;
+        if (state.langMode === 'vi') {
+          speakText(card.speakVi, 'vi-VN');
+        } else {
+          speakText(card.speakEn, 'en-US');
+        }
+      }
+
+      function speakVocabItem(idx, includeExample) {
+        const item = LESSON_DATA.vocab.vocabList[idx];
+        if (!item) return;
+        if (includeExample) {
+          if (state.langMode === 'vi') {
+            speakText(`${item.en}. Nghĩa tiếng Việt: ${item.vi}. Ví dụ: ${item.exVi}`, 'vi-VN');
+          } else {
+            speakText(`${item.en}. Example: ${item.exEn}`, 'en-US');
+          }
+        } else {
+          speakText(item.en, 'en-US');
+        }
+      }
+
+      function readCurrentSection() {
+        const sec = LESSON_DATA[state.activeNodeId];
+        if (!sec) return;
+        if (state.activeNodeId === 'vocab') {
+          speakVocabItem(state.currentVocabIdx, true);
+          return;
+        }
+        const combined = sec.cards
+          .map(c => (state.langMode === 'vi' ? c.speakVi : c.speakEn))
+          .join(' ');
+        speakText(combined || (state.langMode === 'vi' ? sec.titleVi : sec.titleEn), state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+      }
+
+      // =========================================================================
+      // 3. UI & DRAWER RENDERING (CLEAN DATA-ACTION DELEGATION)
+      // =========================================================================
+      function setLangMode(mode) {
+        state.langMode = mode;
+
+        ['en', 'bi', 'vi'].forEach(m => {
+          const btn = document.getElementById('btn-lang-' + m);
+          if (!btn) return;
+          if (m === mode) {
+            btn.className = 'lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-indigo-600 text-white shadow-sm';
+          } else {
+            btn.className = 'lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900';
+          }
+        });
+
+        const titleEl = document.getElementById('header-title');
+        if (titleEl) {
+          titleEl.textContent =
+            mode === 'vi'
+              ? 'Bài 15: Độ dài cung tròn. Diện tích hình quạt và vành khuyên (3D)'
+              : mode === 'bi'
+              ? 'Lesson 15: Arc Length, Sector & Annulus • Bài 15'
+              : 'Lesson 15: Arc Length, Sector Area and Annulus';
+        }
+
+        const readAllEl = document.getElementById('read-all-label');
+        if (readAllEl) readAllEl.textContent = mode === 'vi' ? 'Đọc tất cả' : 'Read All';
+
+        const resetEl = document.getElementById('btn-reset-label');
+        if (resetEl) resetEl.textContent = mode === 'vi' ? 'Góc nhìn 3D' : 'Reset View';
+
+        const autoEl = document.getElementById('autoread-label');
+        if (autoEl) {
+          autoEl.textContent = state.autoRead
+            ? mode === 'vi' ? 'Tự đọc: BẬT' : 'Auto: ON'
+            : mode === 'vi' ? 'Tự đọc: TẮT' : 'Auto: OFF';
+        }
+
+        const drawerToggleEl = document.getElementById('drawer-toggle-label');
+        if (drawerToggleEl) {
+          drawerToggleEl.textContent = state.drawerOpen
+            ? mode === 'vi' ? 'Ẩn bảng' : 'Hide Panel'
+            : mode === 'vi' ? 'Mở bảng' : 'Show Panel';
+        }
+
+        document.querySelectorAll('[data-en]').forEach(el => {
+          el.textContent = mode === 'vi' ? el.getAttribute('data-vi') : el.getAttribute('data-en');
+        });
+
+        update3DNodeBadges();
+        renderDrawer();
+      }
+
+      function toggleDrawer() {
+        state.drawerOpen = !state.drawerOpen;
+        const drawer = document.getElementById('study-drawer');
+        const label = document.getElementById('drawer-toggle-label');
+        if (drawer) {
+          drawer.style.transform = state.drawerOpen ? 'translateX(0)' : 'translateX(calc(100% + 1.5rem))';
+        }
+        if (label) {
+          label.textContent = state.drawerOpen
+            ? state.langMode === 'vi' ? 'Ẩn bảng' : 'Hide Panel'
+            : state.langMode === 'vi' ? 'Mở bảng' : 'Show Panel';
+        }
+      }
+
+      function renderDrawer() {
+        const sec = LESSON_DATA[state.activeNodeId] || LESSON_DATA.core;
+        const headerEl = document.getElementById('drawer-header');
+        const badgeEl = document.getElementById('drawer-badge');
+        const titleEl = document.getElementById('drawer-title');
+        const subEl = document.getElementById('drawer-subtitle');
+        const bodyEl = document.getElementById('drawer-content');
+
+        if (!headerEl || !bodyEl) return;
+
+        headerEl.className = `px-5 py-4 bg-gradient-to-r ${sec.headerGradient} text-white flex items-center justify-between gap-3 shrink-0`;
+        badgeEl.textContent = state.langMode === 'vi' ? sec.badgeVi : sec.badgeEn;
+        titleEl.textContent = state.langMode === 'vi' ? sec.titleVi : sec.titleEn;
+        subEl.textContent = state.langMode === 'vi' ? sec.titleEn : sec.titleVi;
+
+        let html = '';
+
+        // 1. Knowledge Cards
+        if (sec.cards && sec.cards.length > 0) {
+          sec.cards.forEach(card => {
+            const isRevealed = !!state.revealedCards[card.id];
+            html += `
+              <article class="bg-slate-50/95 hover:bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    ${state.langMode === 'vi' ? card.tagVi : card.tagEn}
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    ${state.langMode === 'en' ? `
+                      <button type="button" data-action="toggle-card-trans" data-card-id="${card.id}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">
+                        🇻🇳 ${isRevealed ? 'Ẩn dịch' : 'Dịch sang Tiếng Việt'}
+                      </button>
+                    ` : ''}
+                    <button type="button" data-action="speak-card" data-card-id="${card.id}" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-[11px] font-bold shadow-2xs transition">
+                      <span>🔊</span>
+                      <span>${state.langMode === 'vi' ? 'Đọc' : 'Listen'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                ${state.langMode === 'vi' ? `
+                  <div class="text-sm text-slate-800 leading-relaxed">${card.viHtml}</div>
+                ` : `
+                  <div class="text-sm text-slate-800 leading-relaxed">${card.enHtml}</div>
+                `}
+
+                ${(state.langMode === 'bi' || (state.langMode === 'en' && isRevealed)) ? `
+                  <div class="mt-2.5 pt-2.5 border-t border-dashed border-slate-200 text-[13px] text-slate-600 leading-relaxed bg-amber-50/45 rounded-xl px-3 py-2">
+                    <span class="text-[10px] font-extrabold uppercase text-amber-700 mr-1">🇻🇳 Tiếng Việt:</span>
+                    ${card.viHtml}
+                  </div>
+                ` : ''}
+              </article>
+            `;
+          });
+        }
+
+        // 2. Interactive IPA Vocabulary Flashcards (Section 4 — 8 Terms)
+        if (sec.vocabList) {
+          const list = sec.vocabList;
+          const v = list[state.currentVocabIdx];
+
+          html += `
+            <div class="bg-white rounded-2xl border border-purple-200 p-4 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-purple-950 flex items-center gap-1.5">
+                    <span>🃏</span>
+                    <span>${state.langMode === 'vi' ? '8 Thẻ Từ Vựng Hình Quạt & Vành Khuyên (IPA + Đọc)' : 'Interactive IPA Vocabulary Flashcards (8)'}</span>
+                  </h3>
+                  <p class="text-[11px] text-slate-500">
+                    ${state.langMode === 'vi' ? 'Bấm 🔊 để nghe phát âm • Bấm vào thẻ để lật xem nghĩa & ví dụ' : 'Tap 🔊 to hear pronunciation • Tap card to flip for Vietnamese & example'}
+                  </p>
+                </div>
+                <div class="flex items-center bg-purple-50 p-1 rounded-xl border border-purple-200/80">
+                  <button type="button" data-action="vocab-mode" data-mode="deck" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${state.vocabViewMode === 'deck' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-800 hover:bg-purple-100'}">
+                    🃏 ${state.langMode === 'vi' ? 'Lật từng thẻ' : 'Flip Deck'}
+                  </button>
+                  <button type="button" data-action="vocab-mode" data-mode="grid" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${state.vocabViewMode === 'grid' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-800 hover:bg-purple-100'}">
+                    🗂️ ${state.langMode === 'vi' ? 'Cả 8 thẻ' : 'All 8 Cards'}
+                  </button>
+                </div>
+              </div>
+
+              ${state.vocabViewMode === 'deck' ? `
+                <!-- Single Large 3D Flip Flashcard -->
+                <div class="flashcard-scene">
+                  <div id="active-flashcard" class="flashcard-card ${state.isDeckFlipped ? 'is-flipped' : ''}">
+                    <!-- FRONT FACE -->
+                    <div data-action="flip-deck-card" class="flashcard-face cursor-pointer bg-gradient-to-br ${v.gradient} text-white p-5 shadow-lg border border-white/25">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider bg-black/20 px-2.5 py-1 rounded-full">
+                          Card ${v.num} / ${list.length} • EN + IPA
+                        </span>
+                        <button type="button" data-action="speak-vocab" data-idx="${state.currentVocabIdx}" data-full="0" class="flex items-center gap-1.5 bg-white text-slate-900 hover:bg-amber-100 active:scale-95 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-md transition">
+                          <span>🔊</span>
+                          <span>${state.langMode === 'vi' ? 'Đọc từ' : 'Pronounce'}</span>
+                        </button>
+                      </div>
+
+                      <div class="my-auto text-center py-2">
+                        <div class="text-xl sm:text-2xl font-extrabold tracking-tight drop-shadow-xs">
+                          ${v.en}
+                        </div>
+                        <div class="mt-2 inline-block font-mono text-xs sm:text-sm bg-black/25 px-3.5 py-1 rounded-xl text-amber-200 border border-white/15">
+                          ${v.ipa}
+                        </div>
+                        ${state.langMode === 'bi' ? `
+                          <div class="mt-2 text-xs font-semibold text-white/95">
+                            (${v.vi})
+                          </div>
+                        ` : ''}
+                      </div>
+
+                      <div class="flex items-center justify-between text-[11px] text-white/90 pt-2 border-t border-white/20">
+                        <span>👆 ${state.langMode === 'vi' ? 'Chạm vào thẻ để lật mặt sau' : 'Click card to flip for Vietnamese & formula'}</span>
+                        <span class="font-bold">↻ Flip</span>
+                      </div>
+                    </div>
+
+                    <!-- BACK FACE -->
+                    <div data-action="flip-deck-card" class="flashcard-face flashcard-back cursor-pointer bg-slate-900 text-white p-5 shadow-lg border-2 border-purple-400">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider bg-purple-600/70 text-purple-100 px-2.5 py-1 rounded-full border border-purple-400/40">
+                          🇻🇳 ${state.langMode === 'vi' ? 'Nghĩa & Ví dụ' : 'Meaning & Example'}
+                        </span>
+                        <button type="button" data-action="speak-vocab" data-idx="${state.currentVocabIdx}" data-full="1" class="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-md transition">
+                          <span>🔊</span>
+                          <span>${state.langMode === 'vi' ? 'Đọc ví dụ' : 'Read Example'}</span>
+                        </button>
+                      </div>
+
+                      <div class="my-auto space-y-2 text-center py-1">
+                        <div class="text-lg sm:text-xl font-extrabold text-amber-300">
+                          ${v.vi}
+                        </div>
+                        <div class="text-xs font-mono text-slate-300">
+                          ${v.en} &bull; ${v.ipa}
+                        </div>
+                        <div class="bg-white/10 rounded-xl py-1.5 px-3 font-mono text-xs sm:text-sm text-emerald-300 font-bold border border-white/10">
+                          ${v.formulaHtml}
+                        </div>
+                        <div class="text-xs text-slate-200 leading-snug bg-black/35 rounded-xl p-2">
+                          <p class="font-semibold text-white">“${v.exEn}”</p>
+                          <p class="text-slate-400 mt-0.5">${v.exVi}</p>
+                        </div>
+                      </div>
+
+                      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-white/15">
+                        <span>👆 ${state.langMode === 'vi' ? 'Chạm để lật lại mặt trước' : 'Click to flip back'}</span>
+                        <span class="font-bold text-purple-300">↺ Front</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Deck Controls -->
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button type="button" data-action="prev-vocab" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition active:scale-95 shrink-0">
+                    &larr; ${state.langMode === 'vi' ? 'Trước' : 'Prev'}
+                  </button>
+                  <div class="flex items-center gap-1 flex-wrap justify-center">
+                    ${list.map((item, idx) => `
+                      <button type="button" data-action="select-vocab" data-idx="${idx}" class="w-6 h-6 rounded-lg text-[11px] font-extrabold transition ${idx === state.currentVocabIdx ? 'bg-purple-600 text-white scale-110 shadow-xs' : 'bg-slate-100 hover:bg-purple-100 text-slate-600'}">
+                        ${item.num}
+                      </button>
+                    `).join('')}
+                  </div>
+                  <button type="button" data-action="next-vocab" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95 shrink-0">
+                    ${state.langMode === 'vi' ? 'Tiếp' : 'Next'} &rarr;
+                  </button>
+                </div>
+              ` : `
+                <!-- All 8 Mini Flippable Cards Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${list.map((item, idx) => {
+                    const isFlipped = !!state.flippedGridCards[idx];
+                    return `
+                      <div data-action="flip-grid-card" data-idx="${idx}" class="cursor-pointer rounded-2xl p-3 border transition-all shadow-2xs hover:shadow-md ${isFlipped ? 'bg-slate-900 text-white border-purple-400' : 'bg-slate-50/90 hover:bg-purple-50/70 text-slate-900 border-slate-200'}">
+                        <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                          <span class="w-5 h-5 rounded-full ${item.badgeBg} text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                            ${item.num}
+                          </span>
+                          <div class="flex items-center gap-1">
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isFlipped ? 'bg-purple-600 text-white' : 'bg-slate-200/80 text-slate-600'}">
+                              ${isFlipped ? 'VI' : 'EN/IPA'}
+                            </span>
+                            <button type="button" data-action="speak-vocab" data-idx="${idx}" data-full="0" class="w-7 h-7 rounded-lg ${isFlipped ? 'bg-amber-400 text-slate-950' : 'bg-white border border-slate-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'} flex items-center justify-center text-xs shadow-2xs transition" title="Pronounce">
+                              🔊
+                            </button>
+                          </div>
+                        </div>
+
+                        ${!isFlipped ? `
+                          <div>
+                            <div class="font-extrabold text-sm text-slate-900 leading-snug">${item.en}</div>
+                            <div class="text-[11px] font-mono text-purple-700 mt-0.5">${item.ipa}</div>
+                            <div class="mt-2 pt-1.5 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
+                              <span class="font-semibold text-slate-600">${state.langMode === 'en' ? 'Tap to flip' : item.vi}</span>
+                              <span class="text-purple-600 font-bold">↻</span>
+                            </div>
+                          </div>
+                        ` : `
+                          <div>
+                            <div class="font-extrabold text-sm text-amber-300 leading-snug">${item.vi}</div>
+                            <div class="text-[11px] font-mono text-emerald-300 mt-1">${item.formulaHtml}</div>
+                            <div class="text-[10px] text-slate-300 mt-1 leading-tight">${state.langMode === 'vi' ? item.exVi : item.exEn}</div>
+                          </div>
+                        `}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          `;
+        }
+
+        // 3. Interactive 3D Circular Sector & Annulus Simulator
+        if (sec.showLab) {
+          const isSector = state.labMode === 'sector';
+          const R = state.outerR;
+          const r = state.innerR;
+          const n = state.angleNDeg;
+
+          // Exact π coefficients & decimal approximations
+          const arcPiCoeff = Number(((n / 180) * R).toFixed(2));
+          const arcApprox = ((n / 180) * Math.PI * R).toFixed(2);
+          const sectorPiCoeff = Number(((n / 360) * R * R).toFixed(2));
+          const sectorApprox = ((n / 360) * Math.PI * R * R).toFixed(2);
+          const annulusPiCoeff = Number((R * R - r * r).toFixed(2));
+          const annulusApprox = (Math.PI * (R * R - r * r)).toFixed(2);
+
+          html += `
+            <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl p-4 shadow-lg border border-indigo-500/30 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  ⭕ ${state.langMode === 'vi' ? 'Phòng thí nghiệm Hình quạt & Vành khuyên 3D' : 'Interactive 3D Sector & Annulus Lab'}
+                </span>
+                <div class="flex items-center bg-white/10 p-0.5 rounded-xl border border-white/15">
+                  <button type="button" data-action="set-lab-mode" data-mode="sector" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${isSector ? 'bg-sky-500 text-white shadow-xs' : 'text-slate-300 hover:text-white'}">
+                    🔵 ${state.langMode === 'vi' ? 'Hình quạt tròn' : 'Circular Sector'}
+                  </button>
+                  <button type="button" data-action="set-lab-mode" data-mode="annulus" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${!isSector ? 'bg-emerald-500 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white'}">
+                    🟢 ${state.langMode === 'vi' ? 'Hình vành khuyên' : 'Annulus'}
+                  </button>
+                </div>
+              </div>
+
+              ${isSector ? `
+                <!-- SECTOR MODE CONTROLS & LIVE OUTPUT -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] bg-white/10 rounded-xl px-3 py-2">
+                  <span class="flex items-center gap-1 font-bold text-rose-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
+                    ${state.langMode === 'vi' ? 'Đỏ: Độ dài cung l' : 'Red: Arc Length l'}
+                  </span>
+                  <span class="flex items-center gap-1 font-bold text-sky-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>
+                    ${state.langMode === 'vi' ? 'Xanh: Diện tích quạt S' : 'Blue: Sector Area S'}
+                  </span>
+                  <button type="button" data-action="speak-lab-15" class="px-2.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white font-bold">🔊 Read</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Góc ở tâm n°:' : 'Central Angle n°:'}</span>
+                      <span class="math-font text-amber-300">${n}&deg;</span>
+                    </div>
+                    <input type="range" id="slider-angle-n" min="30" max="330" step="15" value="${n}" class="w-full accent-amber-400 cursor-pointer" />
+                  </div>
+
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Bán kính R:' : 'Radius R:'}</span>
+                      <span class="math-font text-sky-300">${R.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-outer-r" min="2" max="6" step="0.5" value="${R}" class="w-full accent-sky-400 cursor-pointer" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 math-font text-xs text-center">
+                  <div class="bg-black/35 rounded-xl p-2.5 border border-rose-400/30">
+                    <span class="text-slate-400 text-[10px]">Arc Length l = (n/180)&pi;R</span>
+                    <div class="font-extrabold text-rose-300 text-sm mt-0.5">${arcPiCoeff}&pi; &approx; ${arcApprox} cm</div>
+                  </div>
+                  <div class="bg-black/35 rounded-xl p-2.5 border border-sky-400/30">
+                    <span class="text-slate-400 text-[10px]">Sector Area S = (n/360)&pi;R&sup2;</span>
+                    <div class="font-extrabold text-sky-300 text-sm mt-0.5">${sectorPiCoeff}&pi; &approx; ${sectorApprox} cm&sup2;</div>
+                  </div>
+                </div>
+              ` : `
+                <!-- ANNULUS MODE CONTROLS & LIVE OUTPUT -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] bg-white/10 rounded-xl px-3 py-2">
+                  <span class="flex items-center gap-1 font-bold text-indigo-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-indigo-400 inline-block"></span>
+                    ${state.langMode === 'vi' ? 'Ngoài: Bán kính R' : 'Outer: Radius R'}
+                  </span>
+                  <span class="flex items-center gap-1 font-bold text-rose-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span>
+                    ${state.langMode === 'vi' ? 'Trong: Bán kính r (R > r)' : 'Inner: Radius r (R > r)'}
+                  </span>
+                  <button type="button" data-action="speak-lab-15" class="px-2.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white font-bold">🔊 Read</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Bán kính lớn R:' : 'Outer Radius R:'}</span>
+                      <span class="math-font text-indigo-300">${R.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-outer-r" min="2" max="6" step="0.5" value="${R}" class="w-full accent-indigo-400 cursor-pointer" />
+                  </div>
+
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Bán kính nhỏ r:' : 'Inner Radius r:'}</span>
+                      <span class="math-font text-rose-300">${r.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-inner-r" min="0.5" max="${(R - 0.5).toFixed(1)}" step="0.5" value="${r}" class="w-full accent-rose-400 cursor-pointer" />
+                  </div>
+                </div>
+
+                <div class="bg-black/35 rounded-xl p-2.5 border border-emerald-400/30 text-center math-font text-xs">
+                  <span class="text-slate-400 text-[10px]">Annulus Area S = &pi;(R&sup2; - r&sup2;) = &pi;(${R}&sup2; - ${r}&sup2;)</span>
+                  <div class="font-extrabold text-emerald-300 text-sm sm:text-base mt-0.5">${annulusPiCoeff}&pi; &approx; ${annulusApprox} cm&sup2;</div>
+                </div>
+              `}
+            </div>
+          `;
+        }
+
+        // 4. Quick Check Practice Quiz
+        if (sec.showQuiz) {
+          html += `
+            <div class="bg-amber-50/90 rounded-2xl border border-amber-200 p-4 shadow-xs">
+              <h3 class="text-sm font-extrabold text-amber-900 mb-2.5 flex items-center gap-1.5">
+                <span>🎯</span>
+                <span>${state.langMode === 'vi' ? 'Kiểm tra nhanh (Quick Check)' : 'Quick Check Practice'}</span>
+              </h3>
+              <div class="space-y-3">
+                ${QUIZ_QUESTIONS.map((q, qIdx) => {
+                  const ans = state.quizAnswers[qIdx];
+                  return `
+                    <div class="bg-white rounded-xl p-3 border border-amber-100">
+                      <p class="text-xs font-bold text-slate-800 mb-2">
+                        ${state.langMode === 'vi' ? q.qVi : (state.langMode === 'bi' ? `${q.qEn} <span class="text-slate-500 font-normal">(${q.qVi})</span>` : q.qEn)}
+                      </p>
+                      <div class="grid grid-cols-3 gap-1.5">
+                        ${q.options.map((opt, oIdx) => {
+                          let btnCls = 'px-2 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-400 text-xs font-bold text-slate-700 bg-slate-50 transition';
+                          if (ans && ans.chosenIdx === oIdx) {
+                            btnCls = ans.isCorrect
+                              ? 'px-2 py-1.5 rounded-lg border border-emerald-600 text-xs font-bold text-white bg-emerald-500 transition'
+                              : 'px-2 py-1.5 rounded-lg border border-rose-600 text-xs font-bold text-white bg-rose-500 transition';
+                          }
+                          return `
+                            <button type="button" data-action="answer-quiz" data-q="${qIdx}" data-o="${oIdx}" class="${btnCls}">
+                              ${state.langMode === 'vi' ? opt.vi : opt.en}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                      ${ans ? `
+                        <p class="mt-2 text-[11px] font-semibold ${ans.isCorrect ? 'text-emerald-700' : 'text-rose-600'}">
+                          ${ans.isCorrect
+                            ? (state.langMode === 'vi' ? q.expVi : q.expEn)
+                            : (state.langMode === 'vi' ? 'Chưa đúng, hãy thử chọn đáp án khác nhé!' : 'Not quite! Try another option.')}
+                        </p>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        bodyEl.innerHTML = html;
+
+        // Bind Range Sliders cleanly after DOM injection
+        const sliderN = document.getElementById('slider-angle-n');
+        if (sliderN) {
+          sliderN.addEventListener('input', (e) => {
+            state.angleNDeg = parseInt(e.target.value, 10);
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+        const sliderOuterR = document.getElementById('slider-outer-r');
+        if (sliderOuterR) {
+          sliderOuterR.addEventListener('input', (e) => {
+            state.outerR = parseFloat(e.target.value);
+            if (state.innerR >= state.outerR) {
+              state.innerR = Math.max(0.5, Number((state.outerR - 0.5).toFixed(1)));
+            }
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+        const sliderInnerR = document.getElementById('slider-inner-r');
+        if (sliderInnerR) {
+          sliderInnerR.addEventListener('input', (e) => {
+            state.innerR = Math.min(parseFloat(e.target.value), state.outerR - 0.5);
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+      }
+
+      // =========================================================================
+      // 4. THREE.JS 3D SCENE (4 ISLANDS + 8 VOCAB PLAQUES + 3D SECTOR & ANNULUS)
+      // =========================================================================
+      let scene, camera, renderer, controls, raycaster, mouse;
+      let interactiveMeshes = [];
+      let nodeGroups = {};
+      let badgeElements = {};
+      let vocab3DPlaques = [];
+      let geo3DGroup = null;
+      let cameraTargetPos = new THREE.Vector3(-2.4, 5.1, 12.6);
+      let controlsTargetPos = new THREE.Vector3(1.4, 0, 0);
+      let isCameraTransitioning = false;
+
+      const NODE_CONFIGS = [
+        {
+          id: 'core',
+          pos: new THREE.Vector3(0, 0.7, 0),
+          camOffset: new THREE.Vector3(-2.4, 5.1, 12.6),
+          color: 0x4f46e5,
+          badgeColor: 'bg-indigo-600 text-white border-indigo-200',
+          labelEn: 'LESSON 15: ARC, SECTOR & ANNULUS',
+          labelVi: 'BÀI 15: CUNG, QUẠT & VÀNH KHUYÊN'
+        },
+        {
+          id: 'arclen',
+          pos: new THREE.Vector3(-4.5, 1.5, -2.1),
+          camOffset: new THREE.Vector3(-5.2, 3.4, 4.4),
+          color: 0xf97316,
+          badgeColor: 'bg-orange-500 text-white border-orange-200',
+          labelEn: '1. Arc Length l = (n/180)πR',
+          labelVi: '1. Độ dài cung tròn'
+        },
+        {
+          id: 'sector',
+          pos: new THREE.Vector3(-3.9, -0.45, 3.4),
+          camOffset: new THREE.Vector3(-4.8, 1.9, 8.9),
+          color: 0x0ea5e9,
+          badgeColor: 'bg-sky-600 text-white border-sky-200',
+          labelEn: '2. Circular Sector S = lR/2',
+          labelVi: '2. Diện tích hình quạt tròn'
+        },
+        {
+          id: 'annulus',
+          pos: new THREE.Vector3(3.7, -0.4, 3.2),
+          camOffset: new THREE.Vector3(2.8, 1.9, 8.7),
+          color: 0x10b981,
+          badgeColor: 'bg-emerald-600 text-white border-emerald-200',
+          labelEn: '3. Annulus S = π(R² - r²)',
+          labelVi: '3. Diện tích hình vành khuyên'
+        },
+        {
+          id: 'vocab',
+          pos: new THREE.Vector3(3.9, 1.6, -2.3),
+          camOffset: new THREE.Vector3(3.0, 3.6, 4.1),
+          color: 0x9333ea,
+          badgeColor: 'bg-purple-600 text-white border-purple-200',
+          labelEn: '4. Vocab Flashcards (8)',
+          labelVi: '4. Thẻ Từ Vựng IPA (8)'
+        }
+      ];
+
+      function drawRoundedRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function fitCanvasText(ctx, text, maxWidth, startFontSize, fontFamily, fontWeight) {
+        let size = startFontSize;
+        while (size > 16) {
+          ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+          if (ctx.measureText(text).width <= maxWidth) break;
+          size -= 2;
+        }
+        return size;
+      }
+
+      function createCubeFaceTexture(mainText, subText, bgColor, accentColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = bgColor;
+        drawRoundedRectPath(ctx, 16, 16, 480, 480, 64);
+        ctx.fill();
+
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        fitCanvasText(ctx, mainText, 410, 92, '"JetBrains Mono", monospace', 'bold');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mainText, 256, 215);
+
+        ctx.fillStyle = accentColor;
+        fitCanvasText(ctx, subText, 410, 36, '"Inter", sans-serif', 'bold');
+        ctx.fillText(subText, 256, 355);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createVocabPlaqueTexture(item, isHighlighted) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 280;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = isHighlighted ? '#fef9c3' : '#ffffff';
+        drawRoundedRectPath(ctx, 10, 10, 492, 260, 36);
+        ctx.fill();
+
+        ctx.lineWidth = isHighlighted ? 14 : 8;
+        ctx.strokeStyle = isHighlighted ? '#d97706' : '#9333ea';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // English term (auto-fitted)
+        ctx.fillStyle = '#1e1b4b';
+        fitCanvasText(ctx, item.en, 450, 38, '"Inter", sans-serif', 'bold');
+        ctx.fillText(item.en, 256, 84);
+
+        // IPA phonetic (auto-fitted)
+        ctx.fillStyle = '#7e22ce';
+        fitCanvasText(ctx, item.ipa, 450, 26, '"JetBrains Mono", monospace', 'bold');
+        ctx.fillText(item.ipa, 256, 146);
+
+        // Vietnamese meaning
+        ctx.fillStyle = '#334155';
+        fitCanvasText(ctx, item.vi, 450, 28, '"Inter", sans-serif', '600');
+        ctx.fillText(item.vi, 256, 208);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function init3D() {
+        if (typeof THREE === 'undefined') {
+          showToast('Không thể tải thư viện 3D. Vui lòng kiểm tra kết nối mạng.');
+          return;
+        }
+
+        const container = document.getElementById('canvas-container');
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.copy(cameraTargetPos);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        container.appendChild(renderer.domElement);
+
+        if (typeof THREE.OrbitControls !== 'undefined') {
+          controls = new THREE.OrbitControls(camera, renderer.domElement);
+          controls.enableDamping = true;
+          controls.dampingFactor = 0.06;
+          controls.target.copy(controlsTargetPos);
+          controls.minDistance = 4.5;
+          controls.maxDistance = 22;
+          controls.addEventListener('start', () => {
+            isCameraTransitioning = false;
+          });
+        }
+
+        // Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+        dirLight.position.set(8, 14, 10);
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x818cf8, 0.65, 25);
+        pointLight.position.set(0, 4, 0);
+        scene.add(pointLight);
+
+        // Floor Grid
+        const gridHelper = new THREE.GridHelper(22, 22, 0xcbd5e1, 0xe2e8f0);
+        gridHelper.position.y = -2.45;
+        scene.add(gridHelper);
+
+        build3DNodes();
+        build3DGeometryModel();
+        build3DNodeBadges();
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+        window.addEventListener('resize', onWindowResize);
+      }
+
+      function build3DNodes() {
+        NODE_CONFIGS.forEach(cfg => {
+          const group = new THREE.Group();
+          group.position.copy(cfg.pos);
+          group.userData.baseY = cfg.pos.y;
+
+          if (cfg.id === 'core') {
+            const tex = createCubeFaceTexture('l & S', 'LESSON 15', '#ffffff', '#4f46e5');
+            const mesh = new THREE.Mesh(
+              new THREE.BoxGeometry(1.75, 1.75, 1.75),
+              new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.08 })
+            );
+            mesh.userData = { nodeId: cfg.id };
+            group.add(mesh);
+            interactiveMeshes.push(mesh);
+
+            const ring1 = new THREE.Mesh(
+              new THREE.TorusGeometry(1.65, 0.05, 16, 64),
+              new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3 })
+            );
+            ring1.rotation.x = Math.PI / 3;
+            group.add(ring1);
+
+            const ring2 = new THREE.Mesh(
+              new THREE.TorusGeometry(1.85, 0.04, 16, 64),
+              new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 })
+            );
+            ring2.rotation.y = Math.PI / 4;
+            group.add(ring2);
+
+            group.userData.rings = [ring1, ring2];
+          } else {
+            // Platform Island
+            const island = new THREE.Mesh(
+              new THREE.CylinderGeometry(1.15, 0.9, 0.32, 32),
+              new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.3, metalness: 0.12 })
+            );
+            island.userData = { nodeId: cfg.id };
+            group.add(island);
+            interactiveMeshes.push(island);
+
+            // Floating Symbol Emblem
+            let sym = 'nπR/180';
+            let sub = 'ARC LEN';
+            if (cfg.id === 'sector') { sym = 'lR / 2'; sub = 'SECTOR'; }
+            if (cfg.id === 'annulus') { sym = 'π(R²-r²)'; sub = 'ANNULUS'; }
+            if (cfg.id === 'vocab') { sym = '8 IPA'; sub = 'VOCAB'; }
+
+            const hexStr = '#' + cfg.color.toString(16).padStart(6, '0');
+            const emblemTex = createCubeFaceTexture(sym, sub, '#ffffff', hexStr);
+            const emblem = new THREE.Mesh(
+              new THREE.BoxGeometry(1.05, 1.05, 1.05),
+              new THREE.MeshStandardMaterial({ map: emblemTex, roughness: 0.25 })
+            );
+            emblem.position.y = 1.02;
+            emblem.userData = { nodeId: cfg.id };
+            group.add(emblem);
+            interactiveMeshes.push(emblem);
+            group.userData.emblem = emblem;
+
+            // Connection beam to central core
+            const beamGeo = new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(0, 0.7, 0),
+              cfg.pos
+            ]);
+            const beamMat = new THREE.LineBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.55 });
+            scene.add(new THREE.Line(beamGeo, beamMat));
+
+            // 8 Orbiting 3D Vocabulary Flashcards around Purple Island
+            if (cfg.id === 'vocab') {
+              build3DVocabPlaques(group);
+            }
+          }
+
+          scene.add(group);
+          nodeGroups[cfg.id] = group;
+        });
+      }
+
+      function build3DVocabPlaques(vocabGroup) {
+        vocab3DPlaques = [];
+        const list = LESSON_DATA.vocab.vocabList;
+        const radius = 2.08;
+
+        list.forEach((item, idx) => {
+          const angle = (idx / list.length) * Math.PI * 2;
+          const tex = createVocabPlaqueTexture(item, idx === state.currentVocabIdx);
+          const plaque = new THREE.Mesh(
+            new THREE.BoxGeometry(1.18, 0.65, 0.08),
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.05 })
+          );
+          const baseY = 0.72 + (idx % 2) * 0.45;
+          plaque.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+          plaque.userData = {
+            nodeId: 'vocab',
+            vocabIdx: idx,
+            orbitAngle: angle,
+            orbitRadius: radius,
+            baseY: baseY
+          };
+          vocabGroup.add(plaque);
+          interactiveMeshes.push(plaque);
+          vocab3DPlaques.push(plaque);
+        });
+      }
+
+      function highlight3DVocabPlaque(selectedIdx) {
+        const list = LESSON_DATA.vocab.vocabList;
+        vocab3DPlaques.forEach((plaque, idx) => {
+          const isSel = idx === selectedIdx;
+          if (plaque.material.map) plaque.material.map.dispose();
+          plaque.material.map = createVocabPlaqueTexture(list[idx], isSel);
+          plaque.material.needsUpdate = true;
+          const s = isSel ? 1.24 : 1.0;
+          plaque.scale.set(s, s, s);
+        });
+      }
+
+      function createStrutBetween(p1, p2, radius, colorHex) {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        if (len < 0.001) return new THREE.Group();
+        const geo = new THREE.CylinderGeometry(radius, radius, len, 16);
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.1 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(p1).addScaledVector(dir, 0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+        return mesh;
+      }
+
+      function build3DGeometryModel() {
+        geo3DGroup = new THREE.Group();
+        geo3DGroup.position.set(0, -2.4, 0.4);
+        scene.add(geo3DGroup);
+        rebuild3DGeometryModel();
+      }
+
+      function rebuild3DGeometryModel() {
+        if (!geo3DGroup) return;
+        while (geo3DGroup.children.length > 0) {
+          const child = geo3DGroup.children[0];
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+          geo3DGroup.remove(child);
+        }
+
+        const scaleUnit = 0.42; // 4.5 cm -> 1.89 3D units
+        const outer3D = state.outerR * scaleUnit;
+        const inner3D = state.innerR * scaleUnit;
+        const angRad = (state.angleNDeg * Math.PI) / 180;
+        const pO = new THREE.Vector3(0, 0.06, 0);
+
+        if (state.labMode === 'sector') {
+          // 1. Base Circle Outline Ring
+          const baseRingGeo = new THREE.TorusGeometry(outer3D, 0.025, 12, 64);
+          baseRingGeo.rotateX(Math.PI / 2);
+          const baseRingMesh = new THREE.Mesh(
+            baseRingGeo,
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 })
+          );
+          baseRingMesh.position.y = 0.02;
+          geo3DGroup.add(baseRingMesh);
+
+          // 2. Highlighted 3D Circular Sector Wedge (Sky Blue)
+          const sectorShape = new THREE.Shape();
+          sectorShape.moveTo(0, 0);
+          sectorShape.absarc(0, 0, outer3D, 0, angRad, false);
+          sectorShape.closePath();
+
+          const sectorGeo = new THREE.ExtrudeGeometry(sectorShape, { depth: 0.14, bevelEnabled: false });
+          sectorGeo.rotateX(Math.PI / 2);
+          const sectorMat = new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            transparent: true,
+            opacity: 0.72,
+            roughness: 0.3
+          });
+          const sectorMesh = new THREE.Mesh(sectorGeo, sectorMat);
+          sectorMesh.position.y = 0.15;
+          geo3DGroup.add(sectorMesh);
+
+          // 3. Highlighted Arc Length l Tube (Rose Red)
+          const arcGeo = new THREE.TorusGeometry(outer3D, 0.058, 16, 64, angRad);
+          arcGeo.rotateX(Math.PI / 2);
+          const arcMesh = new THREE.Mesh(
+            arcGeo,
+            new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.25 })
+          );
+          arcMesh.position.y = 0.08;
+          geo3DGroup.add(arcMesh);
+
+          // 4. Two Radii OA and OB
+          const pA = new THREE.Vector3(outer3D, 0.08, 0);
+          const pB = new THREE.Vector3(outer3D * Math.cos(angRad), 0.08, outer3D * Math.sin(angRad));
+          geo3DGroup.add(createStrutBetween(pO, pA, 0.036, 0x1e40af));
+          geo3DGroup.add(createStrutBetween(pO, pB, 0.036, 0x1e40af));
+
+          // Center Sphere O
+          const sphereO = new THREE.Mesh(
+            new THREE.SphereGeometry(0.1, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0x1e1b4b })
+          );
+          sphereO.position.copy(pO);
+          geo3DGroup.add(sphereO);
+        } else {
+          // ANNULUS (RING) 3D MODE: Outer Circle R minus Inner Circle r
+          const ringShape = new THREE.Shape();
+          ringShape.absarc(0, 0, outer3D, 0, Math.PI * 2, false);
+
+          const holePath = new THREE.Path();
+          holePath.absarc(0, 0, inner3D, 0, Math.PI * 2, true);
+          ringShape.holes.push(holePath);
+
+          const ringGeo = new THREE.ExtrudeGeometry(ringShape, { depth: 0.16, bevelEnabled: false, curveSegments: 64 });
+          ringGeo.rotateX(Math.PI / 2);
+          const ringMat = new THREE.MeshStandardMaterial({
+            color: 0x10b981,
+            transparent: true,
+            opacity: 0.78,
+            roughness: 0.28
+          });
+          const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+          ringMesh.position.y = 0.17;
+          geo3DGroup.add(ringMesh);
+
+          // Outer & Inner Borders
+          const outerBorderGeo = new THREE.TorusGeometry(outer3D, 0.04, 16, 64);
+          outerBorderGeo.rotateX(Math.PI / 2);
+          const outerBorder = new THREE.Mesh(
+            outerBorderGeo,
+            new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.3 })
+          );
+          outerBorder.position.y = 0.09;
+          geo3DGroup.add(outerBorder);
+
+          const innerBorderGeo = new THREE.TorusGeometry(inner3D, 0.038, 16, 64);
+          innerBorderGeo.rotateX(Math.PI / 2);
+          const innerBorder = new THREE.Mesh(
+            innerBorderGeo,
+            new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3 })
+          );
+          innerBorder.position.y = 0.09;
+          geo3DGroup.add(innerBorder);
+
+          // Radii Struts: Outer R (Indigo) and Inner r (Rose Red)
+          const pOuter = new THREE.Vector3(outer3D, 0.12, 0);
+          const pInner = new THREE.Vector3(inner3D * Math.cos(Math.PI / 3), 0.12, inner3D * Math.sin(Math.PI / 3));
+          geo3DGroup.add(createStrutBetween(pO, pOuter, 0.035, 0x4f46e5));
+          geo3DGroup.add(createStrutBetween(pO, pInner, 0.035, 0xe11d48));
+
+          const sphereO = new THREE.Mesh(
+            new THREE.SphereGeometry(0.1, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0x1e1b4b })
+          );
+          sphereO.position.copy(pO);
+          geo3DGroup.add(sphereO);
+        }
+      }
+
+      function build3DNodeBadges() {
+        const layer = document.getElementById('labels-layer');
+        if (!layer) return;
+        layer.innerHTML = '';
+        badgeElements = {};
+
+        NODE_CONFIGS.forEach(cfg => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `node-badge px-3 py-1 rounded-full text-xs font-extrabold shadow-md border-2 ${cfg.badgeColor} whitespace-nowrap`;
+          btn.setAttribute('data-action', 'focus-node');
+          btn.setAttribute('data-node', cfg.id);
+          layer.appendChild(btn);
+          badgeElements[cfg.id] = btn;
+        });
+        update3DNodeBadges();
+      }
+
+      function update3DNodeBadges() {
+        NODE_CONFIGS.forEach(cfg => {
+          const el = badgeElements[cfg.id];
+          if (!el) return;
+          el.textContent = state.langMode === 'vi' ? cfg.labelVi : cfg.labelEn;
+        });
+      }
+
+      function focusNode(nodeId) {
+        state.activeNodeId = nodeId;
+        if (nodeId === 'annulus' && state.labMode !== 'annulus') {
+          state.labMode = 'annulus';
+          rebuild3DGeometryModel();
+        } else if ((nodeId === 'sector' || nodeId === 'arclen') && state.labMode !== 'sector') {
+          state.labMode = 'sector';
+          rebuild3DGeometryModel();
+        }
+
+        const targetNodeForCamera = nodeId === 'lab' ? 'core' : nodeId;
+        const cfg = NODE_CONFIGS.find(c => c.id === targetNodeForCamera);
+
+        if (cfg) {
+          cameraTargetPos.copy(cfg.camOffset);
+          const xOffset = window.innerWidth > 768 && state.drawerOpen ? 1.35 : 0;
+          controlsTargetPos.set(cfg.pos.x + xOffset, cfg.pos.y, cfg.pos.z);
+          isCameraTransitioning = true;
+        }
+
+        document.querySelectorAll('.node-nav-btn').forEach(btn => {
+          btn.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        });
+        const navBtn = document.getElementById('nav-' + nodeId);
+        if (navBtn) {
+          navBtn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        }
+
+        if (!state.drawerOpen) {
+          toggleDrawer();
+        }
+        renderDrawer();
+      }
+
+      function onCanvasPointerDown(event) {
+        if (!raycaster || !camera || !renderer) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0) {
+          const data = hits[0].object.userData;
+          if (!data || !data.nodeId) return;
+
+          if (typeof data.vocabIdx === 'number') {
+            state.vocabViewMode = 'deck';
+            state.currentVocabIdx = data.vocabIdx;
+            state.isDeckFlipped = false;
+            highlight3DVocabPlaque(data.vocabIdx);
+            focusNode('vocab');
+            if (state.autoRead) {
+              speakVocabItem(data.vocabIdx, false);
+            }
+            return;
+          }
+
+          focusNode(data.nodeId);
+          const sec = LESSON_DATA[data.nodeId];
+          if (sec && state.autoRead) {
+            speakText(state.langMode === 'vi' ? sec.titleVi : sec.titleEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+          }
+        }
+      }
+
+      function onWindowResize() {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function updateProjectedBadges() {
+        if (!camera) return;
+        const tempV = new THREE.Vector3();
+        NODE_CONFIGS.forEach(cfg => {
+          const group = nodeGroups[cfg.id];
+          const el = badgeElements[cfg.id];
+          if (!group || !el) return;
+
+          tempV.copy(group.position);
+          tempV.y += cfg.id === 'core' ? 1.55 : 1.95;
+          tempV.project(camera);
+
+          if (tempV.z > 1) {
+            el.style.display = 'none';
+            return;
+          }
+          el.style.display = 'block';
+          const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-tempV.y * 0.5 + 0.5) * window.innerHeight;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        });
+      }
+
+      // =========================================================================
+      // 5. GLOBAL EVENT DELEGATION (ZERO INLINE ONCLICK SYNTAX ERRORS)
+      // =========================================================================
+      function setupEventDelegation() {
+        document.addEventListener('click', (event) => {
+          const target = event.target.closest('[data-action]');
+          if (!target) return;
+
+          const action = target.getAttribute('data-action');
+
+          if (action === 'set-lang') {
+            setLangMode(target.getAttribute('data-lang'));
+          } else if (action === 'toggle-rate') {
+            state.speechRate = state.speechRate === 1.0 ? 0.75 : 1.0;
+            document.getElementById('rate-label').textContent =
+              state.speechRate === 1.0 ? '1.0x' : '0.75x';
+            showToast(
+              state.speechRate === 0.75
+                ? '🐢 Chế độ đọc chậm luyện phát âm (0.75x)'
+                : '⚡ Tốc độ đọc tiêu chuẩn (1.0x)'
+            );
+          } else if (action === 'toggle-autoread') {
+            state.autoRead = !state.autoRead;
+            const btn = document.getElementById('btn-autoread');
+            const lbl = document.getElementById('autoread-label');
+            if (state.autoRead) {
+              btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 text-xs font-bold shadow-xs transition';
+              lbl.textContent = state.langMode === 'vi' ? 'Tự đọc: BẬT' : 'Auto: ON';
+            } else {
+              btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold transition';
+              lbl.textContent = state.langMode === 'vi' ? 'Tự đọc: TẮT' : 'Auto: OFF';
+            }
+          } else if (action === 'reset-camera') {
+            focusNode('core');
+          } else if (action === 'toggle-drawer') {
+            toggleDrawer();
+          } else if (action === 'focus-node') {
+            const nId = target.getAttribute('data-node');
+            focusNode(nId);
+            const sec = LESSON_DATA[nId];
+            if (sec && state.autoRead) {
+              speakText(state.langMode === 'vi' ? sec.titleVi : sec.titleEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+            }
+          } else if (action === 'read-section') {
+            readCurrentSection();
+          } else if (action === 'speak-card') {
+            speakCardById(target.getAttribute('data-card-id'));
+          } else if (action === 'toggle-card-trans') {
+            const cId = target.getAttribute('data-card-id');
+            state.revealedCards[cId] = !state.revealedCards[cId];
+            renderDrawer();
+          } else if (action === 'vocab-mode') {
+            state.vocabViewMode = target.getAttribute('data-mode');
+            renderDrawer();
+          } else if (action === 'speak-vocab') {
+            event.stopPropagation();
+            const idx = parseInt(target.getAttribute('data-idx'), 10);
+            const isFull = target.getAttribute('data-full') === '1';
+            speakVocabItem(idx, isFull);
+          } else if (action === 'flip-deck-card') {
+            state.isDeckFlipped = !state.isDeckFlipped;
+            const cardEl = document.getElementById('active-flashcard');
+            if (cardEl) cardEl.classList.toggle('is-flipped', state.isDeckFlipped);
+            if (state.autoRead) {
+              const item = LESSON_DATA.vocab.vocabList[state.currentVocabIdx];
+              if (item) {
+                if (state.isDeckFlipped) {
+                  speakText(state.langMode === 'vi' ? `${item.vi}. ${item.exVi}` : item.exEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+                } else {
+                  speakText(item.en, 'en-US');
+                }
+              }
+            }
+          } else if (action === 'prev-vocab' || action === 'next-vocab' || action === 'select-vocab') {
+            const total = LESSON_DATA.vocab.vocabList.length;
+            if (action === 'prev-vocab') {
+              state.currentVocabIdx = (state.currentVocabIdx - 1 + total) % total;
+            } else if (action === 'next-vocab') {
+              state.currentVocabIdx = (state.currentVocabIdx + 1) % total;
+            } else {
+              state.currentVocabIdx = parseInt(target.getAttribute('data-idx'), 10);
+            }
+            state.isDeckFlipped = false;
+            highlight3DVocabPlaque(state.currentVocabIdx);
+            renderDrawer();
+            if (state.autoRead) {
+              speakVocabItem(state.currentVocabIdx, false);
+            }
+          } else if (action === 'flip-grid-card') {
+            const idx = parseInt(target.getAttribute('data-idx'), 10);
+            state.flippedGridCards[idx] = !state.flippedGridCards[idx];
+            renderDrawer();
+            if (state.autoRead) {
+              const item = LESSON_DATA.vocab.vocabList[idx];
+              if (item) {
+                if (state.flippedGridCards[idx]) {
+                  speakText(state.langMode === 'vi' ? `${item.vi}. ${item.exVi}` : item.exEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+                } else {
+                  speakText(item.en, 'en-US');
+                }
+              }
+            }
+          } else if (action === 'set-lab-mode') {
+            state.labMode = target.getAttribute('data-mode');
+            rebuild3DGeometryModel();
+            renderDrawer();
+          } else if (action === 'speak-lab-15') {
+            const R = state.outerR;
+            const r = state.innerR;
+            const n = state.angleNDeg;
+            if (state.labMode === 'sector') {
+              const arcVal = ((n / 180) * Math.PI * R).toFixed(2);
+              const secVal = ((n / 360) * Math.PI * R * R).toFixed(2);
+              speakText(
+                state.langMode === 'vi'
+                  ? `Với góc ở tâm ${n} độ và bán kính ${R} xăng-ti-mét, độ dài cung tròn xấp xỉ ${arcVal} xăng-ti-mét và diện tích hình quạt tròn xấp xỉ ${secVal} xăng-ti-mét vuông.`
+                  : `With central angle ${n} degrees and radius ${R} centimeters, the arc length is approximately ${arcVal} centimeters and the sector area is approximately ${secVal} square centimeters.`,
+                state.langMode === 'vi' ? 'vi-VN' : 'en-US'
+              );
+            } else {
+              const annVal = (Math.PI * (R * R - r * r)).toFixed(2);
+              speakText(
+                state.langMode === 'vi'
+                  ? `Hình vành khuyên có bán kính ngoài R bằng ${R} và bán kính trong r bằng ${r} có diện tích xấp xỉ ${annVal} xăng-ti-mét vuông.`
+                  : `An annulus with outer radius ${R} and inner radius ${r} has an area of approximately ${annVal} square centimeters.`,
+                state.langMode === 'vi' ? 'vi-VN' : 'en-US'
+              );
+            }
+          } else if (action === 'answer-quiz') {
+            const qIdx = parseInt(target.getAttribute('data-q'), 10);
+            const oIdx = parseInt(target.getAttribute('data-o'), 10);
+            const q = QUIZ_QUESTIONS[qIdx];
+            if (!q) return;
+            const isCorrect = !!q.options[oIdx].correct;
+            state.quizAnswers[qIdx] = { chosenIdx: oIdx, isCorrect };
+            renderDrawer();
+            if (isCorrect) {
+              speakText(state.langMode === 'vi' ? q.expVi : q.expEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+            }
+          }
+        });
+
+        // Keyboard shortcuts for Flashcard Deck navigation
+        window.addEventListener('keydown', (e) => {
+          if (state.activeNodeId === 'vocab' && state.vocabViewMode === 'deck') {
+            const total = LESSON_DATA.vocab.vocabList.length;
+            if (e.key === 'ArrowRight') {
+              state.currentVocabIdx = (state.currentVocabIdx + 1) % total;
+              state.isDeckFlipped = false;
+              highlight3DVocabPlaque(state.currentVocabIdx);
+              renderDrawer();
+              if (state.autoRead) speakVocabItem(state.currentVocabIdx, false);
+            } else if (e.key === 'ArrowLeft') {
+              state.currentVocabIdx = (state.currentVocabIdx - 1 + total) % total;
+              state.isDeckFlipped = false;
+              highlight3DVocabPlaque(state.currentVocabIdx);
+              renderDrawer();
+              if (state.autoRead) speakVocabItem(state.currentVocabIdx, false);
+            } else if (e.key === ' ') {
+              e.preventDefault();
+              state.isDeckFlipped = !state.isDeckFlipped;
+              const cardEl = document.getElementById('active-flashcard');
+              if (cardEl) cardEl.classList.toggle('is-flipped', state.isDeckFlipped);
+            }
+          }
+        });
+      }
+
+      // =========================================================================
+      // 6. ANIMATION LOOP & SAFE INITIALIZATION
+      // =========================================================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (!renderer || !scene || !camera) return;
+
+        const elapsed = clock.getElapsedTime();
+
+        NODE_CONFIGS.forEach((cfg, idx) => {
+          const group = nodeGroups[cfg.id];
+          if (!group) return;
+
+          const activeCamNode = state.activeNodeId === 'lab' ? 'core' : state.activeNodeId;
+          const isSelected = activeCamNode === cfg.id;
+          const targetScale = isSelected ? 1.13 : 1.0;
+          group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
+
+          group.position.y = group.userData.baseY + Math.sin(elapsed * 1.8 + idx) * 0.13;
+
+          if (cfg.id === 'core') {
+            group.children[0].rotation.y = elapsed * 0.38;
+            if (group.userData.rings) {
+              group.userData.rings[0].rotation.z = elapsed * 0.55;
+              group.userData.rings[1].rotation.x = elapsed * 0.45;
+            }
+          } else if (group.userData.emblem) {
+            group.userData.emblem.rotation.y = elapsed * 0.72 + idx;
+          }
+
+          if (cfg.id === 'vocab' && vocab3DPlaques.length > 0) {
+            vocab3DPlaques.forEach((plaque, pIdx) => {
+              const ang = plaque.userData.orbitAngle + elapsed * 0.24;
+              const r = plaque.userData.orbitRadius;
+              plaque.position.x = Math.cos(ang) * r;
+              plaque.position.z = Math.sin(ang) * r;
+              plaque.position.y = plaque.userData.baseY + Math.sin(elapsed * 2 + pIdx) * 0.1;
+              plaque.lookAt(camera.position);
+            });
+          }
+        });
+
+        if (isCameraTransitioning) {
+          camera.position.lerp(cameraTargetPos, 0.06);
+          if (controls) {
+            controls.target.lerp(controlsTargetPos, 0.06);
+          } else {
+            camera.lookAt(controlsTargetPos);
+          }
+          if (camera.position.distanceTo(cameraTargetPos) < 0.05) {
+            isCameraTransitioning = false;
+          }
+        }
+
+        if (controls) controls.update();
+        updateProjectedBadges();
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        setupEventDelegation();
+        init3D();
+        setLangMode('bi');
+        focusNode('core');
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
